@@ -1,4 +1,4 @@
-name: Verify official Tokyo JARTIC source
+name: Verify official Tokyo JARTIC source and deploy map
 
 on:
   push:
@@ -9,12 +9,14 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   inspect:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      deploy_sha: \${{ steps.commit.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -22,6 +24,20 @@ jobs:
           python-version: "3.12"
       - name: Download and inspect official Tokyo ZIP
         run: python scripts/inspect_jartic_tokyo.py
+      - name: Add verified GeoJSON to site
+        id: commit
+        run: |
+          set -euo pipefail
+          mkdir -p data
+          cp out/tokyo_white_parking.geojson data/tokyo_white_parking.geojson
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/tokyo_white_parking.geojson
+          if ! git diff --cached --quiet; then
+            git commit -m "data: add verified Tokyo white parking segments"
+            git push origin HEAD:main
+          fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Upload source archive and validation report
         uses: actions/upload-artifact@v4
         with:
@@ -29,3 +45,30 @@ jobs:
           path: out/
           if-no-files-found: error
           retention-days: 3
+
+  deploy:
+    needs: inspect
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: \${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout verified data commit
+        uses: actions/checkout@v4
+        with:
+          ref: \${{ needs.inspect.outputs.deploy_sha }}
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - name: Upload site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+      - name: Deploy map
+        id: deployment
+        uses: actions/deploy-pages@v4
