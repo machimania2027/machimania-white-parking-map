@@ -133,8 +133,8 @@ def main():
     all_lons, all_lats = [], []
     for index, row in enumerate(selected, start=1):
         coords = parse_coordinates(clean(row, "規制場所の経度緯度"))
-        if len(coords) != 2:
-            raise RuntimeError(f"区間 {index} の座標点数が2点ではありません: {len(coords)}")
+        if len(coords) < 2:
+            raise RuntimeError(f"区間 {index} の線形座標点数が不足しています: {len(coords)}")
         for lon, lat in coords:
             all_lons.append(lon)
             all_lats.append(lat)
