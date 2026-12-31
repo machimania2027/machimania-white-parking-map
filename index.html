@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>東京都内の白枠駐車場マップ｜まちマニア</title>
+<meta name="description" content="東京都内のパーキングメーター・パーキングチケットの時間制限駐車区間を地図で確認するための案内ページです。">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.css">
+<style>
+:root{color-scheme:light;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;color:#17212b;background:#f4f7f8}
+*{box-sizing:border-box}body{margin:0}.wrap{max-width:1200px;margin:auto;padding:20px}
+header{padding:22px 0 14px}h1{font-size:clamp(1.35rem,3vw,2rem);margin:0 0 8px}.lead{margin:0;color:#52616b}
+.panel{background:white;border:1px solid #dce4e8;border-radius:14px;padding:14px;margin:14px 0;box-shadow:0 2px 10px #152a3a0a}
+.status{font-size:.95rem;line-height:1.6}.status strong{display:block;margin-bottom:4px}
+.controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.controls input,.controls select,.controls button{font:inherit;padding:10px 12px;border:1px solid #bdcbd2;border-radius:9px;background:#fff}.controls input{flex:1;min-width:190px}.controls button{cursor:pointer}
+#map{height:min(68vh,720px);min-height:420px;border-radius:12px;overflow:hidden;background:#e7edf0}
+.notice{font-size:.9rem;line-height:1.7;color:#45545e}.notice a{color:#075a9c}
+footer{padding:14px 0 30px;color:#66757f;font-size:.82rem}
+@media(max-width:600px){.wrap{padding:12px}#map{height:62vh;min-height:360px}.panel{padding:11px}}
+</style>
+</head>
+<body><main class="wrap">
+<header><h1>東京都内の白枠駐車場マップ</h1><p class="lead">パーキングメーター・パーキングチケットの時間制限駐車区間</p></header>
+<section class="panel status" id="data-status" role="status" aria-live="polite"><strong>地図データを確認しています</strong>データの出典と東京都の対象データであることを確認してから表示します。</section>
+<section class="panel controls" aria-label="地図操作">
+<input id="search" type="search" placeholder="エリア・区間名で検索" disabled>
+<select id="hours-filter" disabled><option value="all">すべての区間</option><option value="hours">利用時間の記載あり</option><option value="nohours">利用時間の記載なし</option></select>
+<button id="reset" type="button" disabled>全体表示</button>
+</section>
+<div id="map" aria-label="東京都内の時間制限駐車区間地図"></div>
+<section class="panel notice">
+<strong>ご利用上の注意</strong><br>
+この地図は駐車可能な空き状況を示すものではありません。位置・時間・利用条件は参考情報です。現地の標識、道路標示、パーキングメーター／チケット発給機の表示を必ず確認してください。標章車専用区間など一般利用できない区間は一般向け表示から除外します。
+</section>
+<footer>運営：まちマニア ／ 地図：MapLibre GL JS・OpenFreeMap ／ データ出典・更新日はデータ検証完了後に明記します。</footer>
+</main>
+<script src="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.js"></script>
+<script>
+const statusBox=document.getElementById('data-status');
+const setStatus=(title,msg)=>{statusBox.innerHTML='<strong>'+title+'</strong>'+msg;};
+const map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:[139.70,35.68],zoom:10.5});
+map.addControl(new maplibregl.NavigationControl(),'top-right');
+map.on('load',async()=>{
+ try{
+  const response=await fetch('./data/tokyo_white_parking.geojson',{cache:'no-store'});
+  if(!response.ok) throw new Error('検証済み東京都データがまだ配置されていません。');
+  const data=await response.json();
+  const code=data.metadata?.verified_prefecture_code;
+  const source=data.metadata?.source;
+  if(code!=='13'||!source||!Array.isArray(data.features)||!data.features.length) throw new Error('データの出典・東京都コード・収録件数の検証が完了していません。誤表示防止のため地図への反映を停止しています。');
+  if(data.features.some(f=>f.properties?.source_record_prefecture_code!=='13')) throw new Error('東京都以外のコードを含む可能性があるため表示を停止しました。');
+  map.addSource('parking',{type:'geojson',data});
+  map.addLayer({id:'parking-lines',type:'line',source:'parking',paint:{'line-color':'#087bba','line-width':['interpolate',['linear'],['zoom'],10,2,15,5],'line-opacity':.9}});
+  setStatus('東京都のデータを読み込みました',data.features.length+'区間を表示しています。');
+  document.getElementById('search').disabled=false;document.getElementById('hours-filter').disabled=false;document.getElementById('reset').disabled=false;
+ }catch(e){setStatus('公開前のデータ検証が必要です',e.message+'<br>正確性を確認できないデータは表示していません。');}
+});
+document.getElementById('reset').addEventListener('click',()=>map.flyTo({center:[139.70,35.68],zoom:10.5}));
+</script></body></html>
