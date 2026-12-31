@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
-      deploy_sha: \${{ steps.commit.outputs.sha }}
+      deploy_sha: ${{ steps.commit.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -55,12 +55,12 @@ jobs:
       id-token: write
     environment:
       name: github-pages
-      url: \${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Checkout verified data commit
         uses: actions/checkout@v4
         with:
-          ref: \${{ needs.inspect.outputs.deploy_sha }}
+          ref: ${{ needs.inspect.outputs.deploy_sha }}
       - name: Configure Pages
         uses: actions/configure-pages@v5
         with:
