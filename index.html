@@ -36,9 +36,51 @@ footer{padding:14px 0 30px;color:#66757f;font-size:.82rem}
 <script src="https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl.js"></script>
 <script>
 const statusBox=document.getElementById('data-status');
+const searchInput=document.getElementById('search');
+const hoursFilter=document.getElementById('hours-filter');
+const resetButton=document.getElementById('reset');
 const setStatus=(title,msg)=>{statusBox.innerHTML='<strong>'+title+'</strong>'+msg;};
+const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:[139.70,35.68],zoom:10.5});
 map.addControl(new maplibregl.NavigationControl(),'top-right');
+let parkingData=null;
+const searchableKeys=['name','address','district','city','ward','town','area','route','road_name','crossing','station'];
+function applyFilters(){
+ if(!parkingData||!map.getLayer('parking-lines')) return;
+ const q=searchInput.value.trim().toLocaleLowerCase('ja');
+ const filters=['all'];
+ if(q){
+  filters.push(['any',...searchableKeys.map(k=>['in',q,['downcase',['to-string',['coalesce',['get',k],'']]]])]);
+ }
+ if(hoursFilter.value==='hours') filters.push(['==',['get','has_hours'],true]);
+ if(hoursFilter.value==='nohours') filters.push(['!=',['get','has_hours'],true]);
+ map.setFilter('parking-lines',filters);
+}
+function formatHours(value){
+ if(!Array.isArray(value)||!value.length) return 'データ記載なし';
+ return value.map(v=>{
+  if(typeof v==='string') return v;
+  if(v&&typeof v==='object') return (v.start||'')+'〜'+(v.end||'');
+  return '';
+ }).filter(Boolean).join('、')||'データ記載なし';
+}
+function getBounds(features){
+ const bounds=new maplibregl.LngLatBounds();
+ const visit=value=>{
+  if(Array.isArray(value)&&value.length>=2&&typeof value[0]==='number'&&typeof value[1]==='number') bounds.extend(value);
+  else if(Array.isArray(value)) value.forEach(visit);
+ };
+ features.forEach(f=>visit(f.geometry?.coordinates));
+ return bounds;
+}
+searchInput.addEventListener('input',applyFilters);
+hoursFilter.addEventListener('change',applyFilters);
+resetButton.addEventListener('click',()=>{
+ searchInput.value='';
+ hoursFilter.value='all';
+ applyFilters();
+ map.flyTo({center:[139.70,35.68],zoom:10.5});
+});
 map.on('load',async()=>{
  try{
   const response=await fetch('./data/tokyo_white_parking.geojson',{cache:'no-store'});
@@ -48,11 +90,29 @@ map.on('load',async()=>{
   const source=data.metadata?.source;
   if(code!=='13'||!source||!Array.isArray(data.features)||!data.features.length) throw new Error('データの出典・東京都コード・収録件数の検証が完了していません。誤表示防止のため地図への反映を停止しています。');
   if(data.features.some(f=>f.properties?.source_record_prefecture_code!=='13')) throw new Error('東京都以外のコードを含む可能性があるため表示を停止しました。');
+  parkingData=data;
   map.addSource('parking',{type:'geojson',data});
   map.addLayer({id:'parking-lines',type:'line',source:'parking',paint:{'line-color':'#087bba','line-width':['interpolate',['linear'],['zoom'],10,2,15,5],'line-opacity':.9}});
-  setStatus('東京都のデータを読み込みました',data.features.length+'区間を表示しています。');
-  document.getElementById('search').disabled=false;document.getElementById('hours-filter').disabled=false;document.getElementById('reset').disabled=false;
- }catch(e){setStatus('公開前のデータ検証が必要です',e.message+'<br>正確性を確認できないデータは表示していません。');}
+  map.on('click','parking-lines',e=>{
+   const f=e.features?.[0];
+   if(!f) return;
+   const p=f.properties||{};
+   const title=escapeHtml(p.name||p.restriction_type||'時間制限駐車区間');
+   const restriction=escapeHtml(p.restriction_type||'時間制限駐車区間');
+   const hours=escapeHtml(formatHours(p.hours));
+   const details='<div style="font:14px/1.6 sans-serif;max-width:260px"><strong>'+title+'</strong><br>区分：'+restriction+'<br>利用時間：'+hours+'<br><small>現地の標識・機器の表示を必ず確認してください。</small></div>';
+   new maplibregl.Popup().setLngLat(e.lngLat).setHTML(details).addTo(map);
+  });
+  map.on('mouseenter','parking-lines',()=>{map.getCanvas().style.cursor='pointer';});
+  map.on('mouseleave','parking-lines',()=>{map.getCanvas().style.cursor='';});
+  applyFilters();
+  const bounds=getBounds(data.features);
+  if(!bounds.isEmpty()) map.fitBounds(bounds,{padding:36,maxZoom:13});
+  const updated=data.metadata?.published_update||data.metadata?.updated||'確認済み';
+  setStatus('東京都のデータを読み込みました',escapeHtml(data.features.length)+'区間を表示しています。データ更新日：'+escapeHtml(updated)+'。');
+  searchInput.disabled=false;hoursFilter.disabled=false;resetButton.disabled=false;
+ }catch(e){
+  setStatus('公開前のデータ検証が必要です',escapeHtml(e.message)+'<br>正確性を確認できないデータは表示していません。');
+ }
 });
-document.getElementById('reset').addEventListener('click',()=>map.flyTo({center:[139.70,35.68],zoom:10.5}));
 </script></body></html>
