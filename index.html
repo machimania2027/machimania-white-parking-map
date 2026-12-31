@@ -29,7 +29,7 @@ footer{padding:14px 0 30px;color:#66757f;font-size:.82rem}
 <div id="map" aria-label="東京都内の時間制限駐車区間地図"></div>
 <section class="panel notice">
 <strong>ご利用上の注意</strong><br>
-この地図は駐車可能な空き状況を示すものではありません。位置・時間・利用条件は参考情報です。現地の標識、道路標示、パーキングメーター／チケット発給機の表示を必ず確認してください。標章車専用区間など一般利用できない区間は一般向け表示から除外します。
+この地図は駐車可能な空き状況を示すものではありません。位置・時間・利用条件は参考情報です。現地の標識、道路標示、パーキングメーター／チケット発給機の表示を必ず確認してください。高齢運転者等専用の4区間は一般利用者向け表示から除外しています。なお、JARTIC公式東京都ZIP内の一部レコードで都道府県コード欄に「8」と記録されている異常を確認したため、原値を保持し、公式カタログの東京都ファイル（R13）と座標照合に基づいて掲載しています。
 </section>
 <footer>運営：まちマニア ／ 地図：MapLibre GL JS・OpenFreeMap ／ データ出典・更新日はデータ検証完了後に明記します。</footer>
 </main>
@@ -88,8 +88,8 @@ map.on('load',async()=>{
   const data=await response.json();
   const code=data.metadata?.verified_prefecture_code;
   const source=data.metadata?.source;
-  if(code!=='13'||!source||!Array.isArray(data.features)||!data.features.length) throw new Error('データの出典・東京都コード・収録件数の検証が完了していません。誤表示防止のため地図への反映を停止しています。');
-  if(data.features.some(f=>f.properties?.source_record_prefecture_code!=='13')) throw new Error('東京都以外のコードを含む可能性があるため表示を停止しました。');
+  if(code!=='13'||!source||data.metadata?.source_catalog_target_id!=='R13'||data.metadata?.common_regulation_code!=='72'||data.metadata?.selected_general_zone_count!==data.features?.length||!Array.isArray(data.features)||data.features.length!==740) throw new Error('JARTIC公式東京都R13データの出典・区分・740区間の検証が完了していません。誤表示防止のため地図への反映を停止しています。');
+  if(data.metadata?.source_record_prefecture_code_anomaly!=='8'||data.features.some(f=>f.properties?.source_catalog_target_id!=='R13'||f.properties?.source_record_prefecture_code!=='8'||f.properties?.source_common_regulation_code!=='72')) throw new Error('元データの都道府県コード異常値またはデータ区分の整合性を確認できないため表示を停止しました。');
   parkingData=data;
   map.addSource('parking',{type:'geojson',data});
   map.addLayer({id:'parking-lines',type:'line',source:'parking',paint:{'line-color':'#087bba','line-width':['interpolate',['linear'],['zoom'],10,2,15,5],'line-opacity':.9}});
@@ -108,8 +108,8 @@ map.on('load',async()=>{
   applyFilters();
   const bounds=getBounds(data.features);
   if(!bounds.isEmpty()) map.fitBounds(bounds,{padding:36,maxZoom:13});
-  const updated=data.metadata?.published_update||data.metadata?.updated||'確認済み';
-  setStatus('東京都のデータを読み込みました',escapeHtml(data.features.length)+'区間を表示しています。データ更新日：'+escapeHtml(updated)+'。');
+  const updated=data.metadata?.published||data.metadata?.target_month||'確認済み';
+  setStatus('東京都の公式データを読み込みました',escapeHtml(data.features.length)+'区間を表示しています。JARTIC対象月：'+escapeHtml(updated)+'。一般向け区分のみ掲載。');
   searchInput.disabled=false;hoursFilter.disabled=false;resetButton.disabled=false;
  }catch(e){
   setStatus('公開前のデータ検証が必要です',escapeHtml(e.message)+'<br>正確性を確認できないデータは表示していません。');
